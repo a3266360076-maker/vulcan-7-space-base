@@ -22,7 +22,9 @@ const TIERS = [
   { scale: 0.78, bloom: 0.42, shadowEvery: 3, shadowOn: false }
 ];
 let tier = 0;
-const BASE_PR = Math.min(window.devicePixelRatio || 1, 1.5);
+// 触屏小屏设备降低像素比上限，换取更稳的帧率与更低的发热/耗电
+const MOBILE = matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 720;
+const BASE_PR = Math.min(window.devicePixelRatio || 1, MOBILE ? 1.25 : 1.5);
 const pixelRatio = () => BASE_PR * TIERS[tier].scale;
 renderer.setPixelRatio(pixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -51,6 +53,7 @@ const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerH
 const labelRenderer = new CSS2DRenderer();
 labelRenderer.setSize(window.innerWidth, window.innerHeight);
 labelRenderer.domElement.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2;';
+labelRenderer.domElement.className = 'labels';
 stage.appendChild(labelRenderer.domElement);
 
 // 给后处理管线开启 4x 硬件 MSAA（WebGL2 多重采样半浮点 RT），替代会涂抹细节的 FXAA
@@ -1132,26 +1135,35 @@ makeTag([11.8, 3.3, 11.9], '船坞 DOCK-03', 'HEAVY LIFT PAD', 'dock');
 // ============================================================
 // 镜头巡游
 // ============================================================
+// m: 竖屏/手机专用取景（更远的机位 + 更广的视角），横屏仍用默认机位
 const STOPS = [
   { name: '全景总览', en: 'OVERVIEW', pos: [33.0, 21.0, 37.5], tgt: [-0.5, 3.4, 0.5], fov: 33, hold: 3.9, travel: 5.0, sway: 0.9, labels: 'all',
+    m: { pos: [47.0, 27.0, 55.0], tgt: [-0.5, 3.6, 0.5], fov: 40, labels: ['cmd', 'ring', 'dock'] },
     desc: '伏尔甘-7 小行星采矿站 · 漂浮于 0.42 AU 轨道带的无人前哨，12 个作业单元全功率运转。' },
   { name: '指挥舱入口', en: 'COMMAND ENTRY', pos: [3.0, 4.5, 28.0], tgt: [0.2, 3.0, 8.5], fov: 31, hold: 2.6, travel: 4.2, sway: 0.2, labels: 'cmd',
+    m: { pos: [4.2, 5.6, 48.0], tgt: [0.2, 3.3, 8.5], fov: 38 },
     desc: 'ARGUS-07 指挥与矿控中心 · 玻璃幕墙内是整座基地的决策中枢，镜头穿过中央门洞。' },
   { name: '指挥中心内部', en: 'COMMAND DECK', pos: [0.05, 3.25, 10.9], tgt: [0, 1.82, 5.2], fov: 50, hold: 3.4, travel: 3.4, sway: 0.03, labels: 'none',
+    m: { pos: [0.05, 3.15, 11.9], tgt: [0, 1.75, 5.2], fov: 66 },
     desc: '主控台三席联动，环形全息星图实时刷新矿脉分布与轨道共振数据。' },
   { name: '环形萃取塔', en: 'RING EXTRACTOR', pos: [-4.5, 6.8, 17.0], tgt: [-9.5, 8.5, -1.8], fov: 40, hold: 3.2, travel: 4.0, sway: 0.22, labels: 'ring',
+    m: { pos: [-3.2, 8.8, 29.0], tgt: [-11.0, 8.4, -1.8], fov: 44 },
     desc: '直径 10.8 米的环形萃取塔 · 以 0.22 rad/s 低速旋转，从矿石中离心分离氦-3 与稀有金属。' },
   { name: '精炼储罐区', en: 'REFINERY', pos: [9.2, 5.4, 15.2], tgt: [14.3, 2.9, 2.8], fov: 40, hold: 3.0, travel: 3.9, sway: 0.22, labels: 'ref',
+    m: { pos: [7.8, 6.5, 20.5], tgt: [14.3, 2.9, 2.8], fov: 42 },
     desc: '三组卧式精炼罐并联作业，日处理矿石 22.4 吨，管线直通船坞装料口。' },
   { name: '船坞 DOCK-03', en: 'DOCK-03', pos: [19.5, 5.0, 21.5], tgt: [10.8, 1.3, 11.6], fov: 40, hold: 3.3, travel: 5.0, sway: 0.24, labels: 'dock',
+    m: { pos: [23.5, 6.8, 26.5], tgt: [10.8, 1.3, 11.6], fov: 42 },
     desc: '重型货运浮空艇 HX-04 正在装载氦-3 储罐，泛光灯下地勤完成最后的绑扎检查。' }
 ];
 const N = STOPS.length;
+const isPortrait = () => window.innerWidth / Math.max(1, window.innerHeight) < 0.82;
+const poseSpec = (s) => (isPortrait() && s.m) ? s.m : s;
 const cum = []; let total = 0;
 STOPS.forEach((s, i) => { cum[i] = total; total += s.hold + s.travel; });
 
 const easeIO = (t) => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
-const poseOf = (s) => ({ p: new THREE.Vector3(s.pos[0], s.pos[1], s.pos[2]), t: new THREE.Vector3(s.tgt[0], s.tgt[1], s.tgt[2]), f: s.fov });
+const poseOf = (s) => { const sp = poseSpec(s); return { p: new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]), t: new THREE.Vector3(sp.tgt[0], sp.tgt[1], sp.tgt[2]), f: sp.fov }; };
 
 let mode = 'tour', phase = 'hold', active = 0, pt = 0, paused = false;
 let fromPose = null, travelDur = 0;
@@ -1171,11 +1183,13 @@ controls.maxDistance = 82;
 controls.maxPolarAngle = Math.PI*0.492;
 controls.rotateSpeed = 0.55;
 controls.zoomSpeed = 0.8;
+controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;   // 双指捏合：缩放 + 微调旋转，触控更自然
 
 const _holdPose = { p: new THREE.Vector3(), t: new THREE.Vector3(), f: 0 };
 function computeHold(s, tt){
-  const p = _holdPose.p.set(s.pos[0], s.pos[1], s.pos[2]);
-  const t = _holdPose.t.set(s.tgt[0], s.tgt[1], s.tgt[2]);
+  const sp = poseSpec(s);
+  const p = _holdPose.p.set(sp.pos[0], sp.pos[1], sp.pos[2]);
+  const t = _holdPose.t.set(sp.tgt[0], sp.tgt[1], sp.tgt[2]);
   const env = Math.sin(Math.PI*Math.min(1, tt/s.hold));
   if (env > 0 && s.sway > 0){
     _dir.subVectors(t, p).normalize();
@@ -1186,7 +1200,7 @@ function computeHold(s, tt){
     p.addScaledVector(_right, ox); p.y += oy;
     t.addScaledVector(_right, ox*0.3); t.y += oy*0.35;
   }
-  _holdPose.f = s.fov;
+  _holdPose.f = sp.fov;
   return _holdPose;
 }
 function applyPose(pose){
@@ -1224,10 +1238,12 @@ function stateText(){
   return phase === 'travel' ? '移动镜头' : '巡游中';
 }
 function updateLabels(){
-  const spec = STOPS[active].labels;
+  const s = STOPS[active];
+  const spec = (isPortrait() && s.m && s.m.labels) ? s.m.labels : s.labels;
   for (const k in labelEls){
     const el = labelEls[k];
-    el.classList.toggle('show', spec === 'all' || spec === k);
+    const on = Array.isArray(spec) ? spec.indexOf(k) >= 0 : (spec === 'all' || spec === k);
+    el.classList.toggle('show', on);
     el.classList.toggle('active', spec === k);
   }
 }
@@ -1239,6 +1255,7 @@ function updateHUD(){
   capEn.textContent = s.en;
   capDesc.textContent = s.desc;
   capState.textContent = stateText();
+  capState.title = mode === 'free' ? '回到自动巡游（空格）' : (paused ? '继续巡游（空格）' : '暂停巡游（空格）');
   document.body.classList.toggle('paused', paused);
   document.body.classList.toggle('free', mode === 'free');
   updateLabels();
@@ -1272,15 +1289,40 @@ window.addEventListener('wheel', (e) => {
   if (e.target === renderer.domElement && mode === 'tour') enterFree();
 }, { capture: true, passive: true });
 window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' '){ e.preventDefault(); togglePause(); }
   else if (e.key === 'r' || e.key === 'R'){
     if (mode === 'free') flyTo(0); else { paused = false; flyTo(0); }
   }
   else if (e.key >= '1' && e.key <= String(N)) flyTo(parseInt(e.key, 10) - 1);
+  else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hudOff');
 });
 
-// 状态标签点击：暂停 / 续播 / 退出自由视角
-capState.title = '点击暂停或恢复巡游';
+// 全屏：按钮 / F 键；兼容 webkit 前缀与旧版浏览器
+const btnFull = document.getElementById('btnFull');
+const btnBack = document.getElementById('btnBack');
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function toggleFullscreen(){
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  try {
+    if (fsEl()){ if (exit) exit.call(document); }
+    else if (req){ const r = req.call(el); if (r && r.catch) r.catch(() => {}); }
+  } catch (_) {}
+}
+function syncFullUI(){
+  const on = !!fsEl();
+  btnFull.textContent = on ? '退出全屏' : '全屏';
+  btnFull.title = on ? '退出全屏（F）' : '切换全屏（F）';
+}
+btnFull.addEventListener('click', toggleFullscreen);
+btnBack.addEventListener('click', () => flyTo(active));
+document.addEventListener('fullscreenchange', () => { syncFullUI(); resizePipeline(); });
+document.addEventListener('webkitfullscreenchange', () => { syncFullUI(); resizePipeline(); });
+
+// 状态标签点击：暂停 / 续播 / 退出自由视角（按钮本身也可用 Enter / 空格触发）
 capState.addEventListener('click', togglePause);
 
 // 进度条点击：按点击位置跳转到对应镜头
@@ -1312,7 +1354,7 @@ setInterval(() => {
   });
   bars.forEach(({ el, valEl, base, j }) => {
     const pct = Math.max(20, Math.min(99, Math.round(base + (Math.random() - 0.5) * 2 * j)));
-    if (el) el.style.width = pct + '%';
+    if (el) el.style.transform = 'scaleX(' + (pct / 100).toFixed(3) + ')';
     if (valEl) valEl.textContent = pct + '%';
   });
 }, 1000);
@@ -1432,14 +1474,15 @@ function tick(){
       }
     } else {
       const s = STOPS[active];
+      const sp = poseSpec(s);
       const e = easeIO(Math.min(1, pt / travelDur));
-      _dstP.set(s.pos[0], s.pos[1], s.pos[2]);
-      _dstT.set(s.tgt[0], s.tgt[1], s.tgt[2]);
+      _dstP.set(sp.pos[0], sp.pos[1], sp.pos[2]);
+      _dstT.set(sp.tgt[0], sp.tgt[1], sp.tgt[2]);
       _curP.lerpVectors(fromPose.p, _dstP, e);
       _curT.lerpVectors(fromPose.t, _dstT, e);
       cur.p.copy(_curP);
       cur.t.copy(_curT);
-      cur.f = fromPose.f + (s.fov - fromPose.f) * e;
+      cur.f = fromPose.f + (sp.fov - fromPose.f) * e;
       applyPose(cur);
       if (pt >= travelDur){ phase = 'hold'; pt = 0; updateHUD(); }
     }
@@ -1459,10 +1502,25 @@ function tick(){
   labelRenderer.render(scene, camera);
 }
 
-window.addEventListener('resize', resizePipeline);
+window.addEventListener('resize', () => { resizePipeline(); updateLabels(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { resizePipeline(); updateLabels(); }, 160));
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) clock.getDelta(); // 切回页面时清空累积时间，防止画面跳变
 });
+addEventListener('pageshow', (e) => { if (e.persisted) clock.getDelta(); }); // 从 bfcache 返回时同样重置计时
+
+// WebGL 上下文丢失（移动端切后台/显存紧张时可能发生）时给出兜底提示
+const ctxLost = document.getElementById('ctxLost');
+const ctxReload = document.getElementById('ctxReload');
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  if (ctxLost) ctxLost.hidden = false;
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  if (ctxLost) ctxLost.hidden = true;
+  renderer.shadowMap.needsUpdate = true;
+}, false);
+if (ctxReload) ctxReload.addEventListener('click', () => location.reload());
 
 // 首帧渲染后收起加载页
 composer.render();
