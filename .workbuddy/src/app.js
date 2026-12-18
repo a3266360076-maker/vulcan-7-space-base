@@ -12,7 +12,22 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // 渲染器 / 场景 / 相机
 // ============================================================
 const stage = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: false, stencil: false, powerPreference: 'high-performance' });
+// 渲染器创建兜底：部分双显卡 / 节能模式 / 远程桌面的 Windows 环境里，
+// 请求 high-performance 独显会直接拿不到 WebGL 上下文；失败时依次回退到默认显卡与最简参数
+function createRenderer(){
+  const attempts = [
+    { antialias: false, stencil: false, powerPreference: 'high-performance' },
+    { antialias: false, stencil: false, powerPreference: 'default' },
+    { antialias: false, stencil: false }
+  ];
+  let lastError = null;
+  for (let i = 0; i < attempts.length; i++){
+    try { return new THREE.WebGLRenderer(attempts[i]); }
+    catch (err){ lastError = err; }
+  }
+  throw lastError || new Error('Error creating WebGL context.');
+}
+const renderer = createRenderer();
 // 画质档位：以“清晰优先”为原则，分辨率最低只降到 0.78；
 // 还不够流畅时先拉长阴影刷新间隔，最后才关闭阴影，不再继续糊画面
 const TIERS = [
