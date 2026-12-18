@@ -1,0 +1,14 @@
+{
+  "name": "vulcan-7-space-base",
+  "version": "1.0.0",
+  "private": true,
+  "description": "伏尔甘-7 / VULCAN-7 小行星采矿站 —— 单文件离线 3D 演示（Three.js）",
+  "license": "MIT",
+  "scripts": {
+    "build": "node .workbuddy/src/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  }
+}

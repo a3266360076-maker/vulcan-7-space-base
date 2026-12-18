@@ -1,0 +1,18 @@
+# 依赖与构建产物
+node_modules/
+.workbuddy/build/
+
+# 本地工作区数据（备份 / 工作日志 / 发布记录）
+.workbuddy/backup/
+.workbuddy/memory/
+.workbuddy/applications.yaml
+.wbapp_*.genie
+publish/
+_shots/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
